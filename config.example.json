@@ -1,0 +1,17 @@
+{
+  "Mode": "Monitor",
+  "IntervalSec": 15,
+  "FailThreshold": 3,
+  "CooldownSec": 60,
+  "MinDnsFlushIntervalSec": 900,
+  "AutoFlushDns": true,
+  "AllowDirectDiagnostics": false,
+  "AllowDirectFallback": false,
+  "AllowClashServiceStart": true,
+  "AllowClashServiceRestart": false,
+  "Targets": [
+    "https://www.microsoft.com/",
+    "https://www.baidu.com/",
+    "https://example.com/"
+  ]
+}

@@ -1,0 +1,12 @@
+$ErrorActionPreference='Stop'
+$root=Split-Path -Parent $PSScriptRoot
+foreach ($f in Get-ChildItem $root -Filter *.ps1 -Recurse -File) {
+ $tokens=$null;$errors=$null
+ [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName,[ref]$tokens,[ref]$errors)
+ if ($errors) {throw ('Parse failed: '+$f.Name+': '+($errors | Out-String))}
+ "PARSE PASS $($f.Name)"
+}
+& (Join-Path $root 'guard.ps1') -SelfTest
+$c=Get-Content (Join-Path $root 'config.example.json') -Raw | ConvertFrom-Json
+if ($c.Mode -ne 'Monitor' -or $c.AllowDirectDiagnostics -or $c.AllowDirectFallback -or $c.AllowClashServiceRestart -or $c.FailThreshold -lt 3 -or $c.CooldownSec -lt 60) {throw 'Unsafe public defaults'}
+'PASS: public config defaults'

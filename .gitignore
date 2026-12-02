@@ -1,0 +1,12 @@
+# Local runtime/private data
+/config.json
+/status.json
+/*.log
+/*.log.*
+/*-state.json
+/proxy-fallback.json*
+/backup*/
+/*.tmp
+*.secret
+.env
+*.zip
