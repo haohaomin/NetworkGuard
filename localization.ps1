@@ -345,6 +345,35 @@ $script:NGCatalog=@{
   Type_Sample='采样'
  }
 }
+$extra=@{
+ 'en-US'=@{
+  Theme='Appearance'; ThemeSystem='System'; ThemeLight='Light'; ThemeDark='Dark'; ThemeNote='Theme changes immediately and does not restart the watchdog.'
+  Overview='Overview'; HealthOverview='Connection overview'; Monitoring='Continuous monitoring'; Tools='Tools'; StatusLive='Live status'
+  Setup='Install or upgrade'; SetupMode='Installation mode'; SetupPreserve='Keep existing settings'; SetupMonitor='Monitor only'; SetupSafe='Safe recovery'
+  SetupLanguage='Interface language'; SetupDone='Installation completed. Open the shield icon in the Windows notification area.'
+  SetupFailed='Installation failed. Existing installation is preserved where rollback succeeds.'; SetupWorking='Installing and verifying...'
+  SetupCancel='Cancel'; SetupStart='Install'; SetupDisclaimer='This prerelease is unsigned. Review the published source and checksum before installing.'
+  SetupPath='Uses the registered protected runtime path, or Program Files on a fresh install.'
+  SettingsTitle='Settings'; SettingsSaved='Settings applied.'; DiagnosticsTitle='Read-only connection diagnostics'; UpdateTitle='Release check'
+  ThemeHighContrast='Windows high contrast'; InvalidNumber='Enter whole numbers within the indicated ranges.'
+  CurrentState='Current network state'; GoogleLatency='HTTPS response time'; HealthRatio='Sample-based health'; Preferences='Preferences'
+  Advanced='Advanced options'; LocalOnly='Local data only'; SetupNoTray='Do not install tray'; SetupTest='Verify package only'
+ }
+ 'zh-CN'=@{
+  Theme='外观主题'; ThemeSystem='跟随系统'; ThemeLight='浅色'; ThemeDark='深色'; ThemeNote='切换主题立即生效，不需要重启后台守护。'
+  Overview='概览'; HealthOverview='连接概况'; Monitoring='持续网络监控'; Tools='工具'; StatusLive='实时状态'
+  Setup='安装或升级'; SetupMode='安装模式'; SetupPreserve='保留现有配置'; SetupMonitor='仅监控'; SetupSafe='安全自愈'
+  SetupLanguage='界面语言'; SetupDone='安装完成。可从 Windows 通知区域的盾牌图标打开软件。'
+  SetupFailed='安装失败。如回滚成功，将保留原有安装。'; SetupWorking='正在安装并验证…'
+  SetupCancel='取消'; SetupStart='安装'; SetupDisclaimer='此候选版尚未签名，请先核对发布校验值并审查源码。'
+  SetupPath='使用已注册的受保护运行目录；首次安装默认使用 Program Files。'
+  SettingsTitle='软件设置'; SettingsSaved='设置已应用。'; DiagnosticsTitle='只读网络连接诊断'; UpdateTitle='版本检查'
+  ThemeHighContrast='Windows 高对比度'; InvalidNumber='请输入指定范围内的整数。'
+  CurrentState='当前网络状态'; GoogleLatency='HTTPS 响应耗时'; HealthRatio='基于采样的健康比例'; Preferences='偏好设置'
+  Advanced='高级选项'; LocalOnly='数据仅保存在本机'; SetupNoTray='不安装托盘'; SetupTest='仅验证安装包'
+ }
+}
+foreach($locale in $extra.Keys){foreach($key in $extra[$locale].Keys){$script:NGCatalog[$locale][$key]=$extra[$locale][$key]}}
 $script:NGLocale='en-US'
 function Set-NGLanguage([string]$language='auto') {
  if($language -eq 'auto' -or -not $language){$language='en-US';if([Globalization.CultureInfo]::CurrentUICulture.Name -like 'zh*'){$language='zh-CN'}}

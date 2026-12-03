@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-rc.3 (prerelease)
+
+- WPF/XAML dashboard, grouped settings, diagnostic and update windows with modern resource-driven styles.
+- Instant light/dark/system themes, persisted as a user preference without restarting the watchdog; Windows high-contrast support.
+- Native x64 EXE setup wizard with an embedded, allowlisted, SHA-256-verified ZIP and protected temporary extraction.
+- Genuine MSI staging launcher for managed deployment; user activation remains interactive so the watchdog is never registered as SYSTEM.
+- Upgrade requires fresh, version-matched guard and WPF tray heartbeats, and rolls back if startup verification fails.
+- Added bilingual theme rendering tests, EXE integrity checks and MSI administrative extraction verification. All installers remain unsigned prereleases.
+
 ## 1.0.0-rc.2 (prerelease)
 
 - Redesigned Windows dashboard, shield tray icon, grouped settings, diagnostic results and update dialogs.

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+ <Package Name="NetworkGuard Setup Launcher" Manufacturer="NetworkGuard contributors" Version="$(var.MsiVersion)" UpgradeCode="6E61C9A3-31E4-4C34-B408-EF107A70AC91" Scope="perMachine" InstallerVersion="500">
+  <MajorUpgrade DowngradeErrorMessage="A newer NetworkGuard Setup Launcher is already installed."/>
+  <MediaTemplate EmbedCab="yes"/>
+  <Property Id="ARPCOMMENTS" Value="Deploys the interactive setup launcher. Run it from Start to activate NetworkGuard for the logged-on Windows user."/>
+  <StandardDirectory Id="ProgramFiles64Folder">
+   <Directory Id="INSTALLFOLDER" Name="NetworkGuard Setup">
+    <Component Id="SetupLauncher" Guid="B202A730-E943-4575-9549-EC75FF021E51">
+     <File Id="SetupExe" Source="$(var.SetupExe)" Name="NetworkGuard-Setup.exe" KeyPath="yes">
+      <Shortcut Id="StartMenuSetup" Directory="ProgramMenuFolder" Name="NetworkGuard Setup" Advertise="yes" Description="Install or upgrade NetworkGuard for the current user"/>
+     </File>
+    </Component>
+   </Directory>
+  </StandardDirectory>
+  <StandardDirectory Id="ProgramMenuFolder"/>
+  <Feature Id="Main" Title="NetworkGuard Setup Launcher" Level="1"><ComponentRef Id="SetupLauncher"/></Feature>
+ </Package>
+</Wix>

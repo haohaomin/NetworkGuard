@@ -1,4 +1,4 @@
-﻿$NGVersion='1.0.0-rc.2'
+﻿$NGVersion='1.0.0-rc.3'
 function Get-NGInstallRoot {
  $default=Join-Path $env:ProgramFiles 'NetworkGuard'
  $key='HKLM:\SOFTWARE\NetworkGuard'

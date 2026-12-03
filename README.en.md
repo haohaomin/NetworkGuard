@@ -1,21 +1,25 @@
 # NetworkGuard for Windows
 
-A local Windows network watchdog and conservative recovery tool for Clash Verge Rev / Mihomo, built with Windows PowerShell 5.1 and WinForms.
+A local Windows network watchdog and conservative recovery tool for Clash Verge Rev / Mihomo, built with Windows PowerShell 5.1 and WPF/XAML, using the native Windows notification icon.
 
-**1.0.0-rc.2 is a prerelease, not a stable 1.0 release.**
+**1.0.0-rc.3 is a prerelease, not a stable 1.0 release.**
 
 ## Features
 
 - Physical link/IP/route checks, DNS, certificate-validated HTTPS and local proxy/Clash GUI/core/service diagnostics.
 - Independent Google 204 connectivity probe with path, response code, latency, timestamp and failure classification. A Google-only failure does not trigger general recovery. Default general targets are Baidu and Example; the former Microsoft default is removed during migration, and custom target lists are preserved.
-- Redesigned Windows dashboard, shield tray icon, grouped graphical settings, diagnostic and update dialogs, status notifications, Simplified Chinese and English language catalogs (system default or manual selection).
+- Modern WPF dashboard with navigation, rounded cards, grouped settings, diagnostic and update dialogs; Chinese and English catalogs. Instant light/dark/system themes persist per user without restarting the watchdog.
 - SafeAuto can clear Windows DNS cache or start a stopped, verified Clash service after repeated failures. Optional authenticated Mihomo DNS flush, running-service restart, direct fallback and gated runtime TUN trials are off by default.
 - Bounded local history, daily sample trends, event timeline, bilingual HTML reports and JSON summaries.
-- Per-user logon tasks, action cooldowns/circuit breakers, protected install path support, configuration migration and backup, ZIP installer with SHA-256 and explicit update downloads.
+- Per-user logon tasks, action cooldowns/circuit breakers, protected install path support, configuration migration and backup, standalone EXE installer, MSI deployment launcher, ZIP and SHA-256 checksums.
 
 ## Install or upgrade
 
-Download the ZIP and its SHA-256 file from [Releases](https://github.com/haohaomin/NetworkGuard/releases). Verify the digest, review source, extract, and double-click setup.cmd. Alternatively, in administrator PowerShell:
+Download an artifact and its SHA-256 file from [Releases](https://github.com/haohaomin/NetworkGuard/releases). Verify the digest and review the source.
+
+- **Setup.exe (recommended):** interactive standalone install/upgrade wizard with UAC and an embedded verified ZIP.
+- **Launcher.msi:** stages the setup executable and Start menu shortcut; the intended signed-in user runs NetworkGuard Setup to activate the watchdog. MSI removal removes only the launcher, not the activated watchdog.
+- **ZIP:** extract and double-click setup.cmd, or use administrator PowerShell:
 
 ```powershell
 git clone https://github.com/haohaomin/NetworkGuard.git
@@ -32,7 +36,7 @@ RemoteSigned may block downloaded unsigned scripts. Verify the digest and review
 
 ## UI and operations
 
-Double-click the shield icon (possibly in notification overflow) to open the dashboard. Right-click for settings, reports, diagnostics and updates. Settings are grouped into General, Recovery, and History & notifications tabs. Saving restarts the guard and tray to apply settings, including language. The diagnostic grid lists proxy/ordinary path, status, HTTP response, latency and error type. Not tested means a check was unnecessary or disabled. Machine-readable JSON/log keys remain stable English codes.
+Double-click the shield icon (possibly in notification overflow) to open the WPF dashboard. The sidebar and tray menu provide settings, reports, diagnostics and updates. Settings are grouped into General, Recovery, and History & notifications tabs. Light/dark/system appearance switches immediately and does not restart the watchdog. Saving changed watchdog settings restarts the relevant processes, including language changes. The diagnostic grid lists proxy/ordinary path, status, HTTP response, latency and error type. Not tested means a check was unnecessary or disabled. Machine-readable JSON/log keys remain stable English codes.
 
 ```powershell
 $ng = Join-Path $env:ProgramFiles 'NetworkGuard'

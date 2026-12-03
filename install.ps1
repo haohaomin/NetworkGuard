@@ -6,7 +6,7 @@ $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {throw 'Run in administrator PowerShell'}
 $root=Get-NGInstallRoot
 $guard=Join-Path $root 'guard.ps1'
-$files=@('guard.ps1','controller.ps1','settings-lib.ps1','history-lib.ps1','localization.ps1','probe-lib.ps1','report.ps1','tray.ps1','update.ps1','install.ps1','uninstall.ps1','config.example.json','README.md','README.en.md','LICENSE','CHANGELOG.md','SECURITY.md')
+$files=@('guard.ps1','controller.ps1','settings-lib.ps1','history-lib.ps1','localization.ps1','probe-lib.ps1','wpf-ui.ps1','report.ps1','tray.ps1','update.ps1','install.ps1','uninstall.ps1','config.example.json','README.md','README.en.md','LICENSE','CHANGELOG.md','SECURITY.md')
 $old=Get-ScheduledTask -TaskName NetworkGuard -ErrorAction SilentlyContinue
 if ($old -and -not ($old.Actions.Arguments -like "*$guard*")) {throw 'Unrelated task named NetworkGuard'}
 if ($old -and $old.Principal.UserId -notin @($identity.Name,$env:USERNAME,$identity.User.Value)) {throw 'Task belongs to another user'}
@@ -52,6 +52,8 @@ if ($existing.Count -gt 0) {
 }
 $wasRunning=($old -and $old.State -eq 'Running')
 $trayWasRunning=($oldTray -and $oldTray.State -eq 'Running')
+$trial=Read-NGJson (Join-Path $root 'tun-state.json')
+if($trial -and $trial.Result -eq 'Pending'){throw 'A TUN trial is pending; resolve it before upgrading'}
 try {
  if ($trayWasRunning) {Stop-ScheduledTask -TaskName NetworkGuardTray}
  if ($trayWasRunning) {
@@ -74,6 +76,7 @@ try {
  $principal=New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Highest
  $settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit ([timespan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable
  Register-ScheduledTask -TaskName NetworkGuard -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'NetworkGuard: conservative network monitoring and limited recovery' -Force | Out-Null
+ $startedAt=[datetime]::UtcNow
  if (-not $NoTray) {
   $trayArgs='-NoLogo -NoProfile -NonInteractive -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "'+$trayFile+'"'
   $trayAction=New-ScheduledTaskAction -Execute $exe -Argument $trayArgs -WorkingDirectory $root
@@ -82,6 +85,23 @@ try {
   if ($Start -or $trayWasRunning -or $wasRunning) {Start-ScheduledTask -TaskName NetworkGuardTray}
  } elseif ($oldTray) {Unregister-ScheduledTask -TaskName NetworkGuardTray -Confirm:$false}
  if ($Start -or $wasRunning) {Start-ScheduledTask -TaskName NetworkGuard}
+ if($Start -or $wasRunning){
+  $ready=$false
+  for($i=0;$i -lt 60;$i++){
+   try{
+    $status=Read-NGJson (Join-Path $root 'status.json')
+    $guardReady=$status -and $status.Version -eq $NGVersion -and $status.State -ne 'CHECK_ERROR' -and [datetimeoffset]::Parse($status.Time).UtcDateTime -ge $startedAt -and (Get-ScheduledTask -TaskName NetworkGuard).State -eq 'Running'
+    $trayReady=$true
+    if(-not $NoTray){
+     $heartbeat=Read-NGJson (Join-Path $env:LOCALAPPDATA 'NetworkGuard\tray-status.json')
+     $trayReady=$heartbeat -and $heartbeat.Version -eq $NGVersion -and $heartbeat.UI -eq 'WPF' -and [datetimeoffset]::Parse($heartbeat.Time).UtcDateTime -ge $startedAt -and (Get-ScheduledTask -TaskName NetworkGuardTray).State -eq 'Running'
+    }
+    if($guardReady -and $trayReady){$ready=$true;break}
+   }catch{}
+   Start-Sleep -Seconds 1
+  }
+  if(-not $ready){throw 'New watchdog or tray did not produce a fresh versioned heartbeat; rolling back'}
+ }
  $result | ConvertTo-Json -Depth 6
  Get-ScheduledTask -TaskName 'NetworkGuard*' | Where-Object TaskName -in @('NetworkGuard','NetworkGuardTray') | Select TaskName,State
  if (Test-Path $backupRoot) {"Previous source/config backup: $backupRoot"}

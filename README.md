@@ -1,23 +1,27 @@
 # NetworkGuard · Windows 网络守护
 
-面向 Clash Verge Rev / Mihomo 的本地 Windows 网络诊断与保守自愈工具。基于 Windows PowerShell 5.1 + WinForms，无需额外运行库。
+面向 Clash Verge Rev / Mihomo 的本地 Windows 网络诊断与保守自愈工具。基于 Windows PowerShell 5.1 + WPF/XAML，托盘保留原生 Windows 通知图标，无需额外运行库。
 
-**当前版本：1.0.0-rc.2（预发布）**。稳定版仍需要受控实机故障恢复和长期兼容性验收。
+**当前版本：1.0.0-rc.3（预发布）**。稳定版仍需要受控实机故障恢复和长期兼容性验收。
 
 ## 功能
 
 - 物理网卡、IP、路由、DNS、HTTPS、代理端口检测。物理断网时等待恢复，不重启网卡。
 - 独立 Google 204 连通性检测，显示探测路径、HTTP 状态、耗时、最近检测时间及异常类型。Google 单独失败不触发整体断网修复。普通联网目标默认为百度和 Example；旧默认微软站点在升级时被移除，自定义目标保留。
-- 中文 / English / 跟随系统语言；重设计的 Windows 仪表盘、盾牌托盘图标、分组设置、诊断结果、版本更新窗口和通知。
+- WPF 现代化仪表盘、左侧导航、圆角卡片、分组设置、诊断与更新窗口；中文 / English / 跟随系统语言。浅色 / 深色 / 跟随系统主题即时切换，保存用户偏好，无须重启守护。
 - Clash 界面、内核、服务、TUN/VPN 辅助诊断；只读 Mihomo 本地控制器状态查询。
 - SafeAuto：连续同类故障后清理 Windows DNS 缓存，或尝试启动符合验证条件的已停止 Clash 服务。
 - 高级恢复（默认关闭）：可选认证 API DNS 缓存清理、运行中服务重启、临时直连和 TUN 关闭/回滚试验。
 - 有界本地历史、每日健康采样趋势、事件时间线、双语 HTML 报告和 JSON 汇总。
-- 登录自启、单实例、恢复限频、配置迁移、安装升级备份、白名单 ZIP 安装包及 SHA-256 校验。
+- 登录自启、单实例、恢复限频、配置迁移、安装升级备份；EXE 安装向导、MSI 部署启动器、ZIP 及 SHA-256 校验，升级验证新进程的心跳。
 
 ## 安装 / 升级
 
-从 [Releases](https://github.com/haohaomin/NetworkGuard/releases) 下载 ZIP 和对应的 SHA-256 文件，核对哈希并审查源码后解压，双击 setup.cmd。也可在管理员 PowerShell 中运行：
+从 [Releases](https://github.com/haohaomin/NetworkGuard/releases) 下载相应安装包和 SHA-256 文件，核对哈希并审查源码后选择：
+
+- **Setup.exe（推荐）**：双击运行安装向导，申请管理员权限，选择语言，保留现有配置和受保护运行目录。安装包内嵌文件，不联网下载代码。
+- **Launcher.msi**：适用于集中部署，安装启动器及开始菜单入口；随后由实际登录用户运行 NetworkGuard Setup 完成安装或升级。MSI 不以 SYSTEM 身份注册用户级任务，卸载 MSI 仅移除启动器。守护程序的卸载使用下方卸载命令。
+- **ZIP**：解压后双击 setup.cmd，或在管理员 PowerShell 中运行：
 
 ```powershell
 git clone https://github.com/haohaomin/NetworkGuard.git
@@ -34,7 +38,7 @@ cd NetworkGuard
 
 ## 图形界面
 
-双击通知区域的 NetworkGuard 盾牌图标打开仪表盘（可能在折叠托盘中）；右键可进入网络仪表盘、设置、历史报告、网络诊断、检查更新。设置有常规、恢复策略、历史与通知三页，保存后重启守护和托盘。语言跟随系统，或手动选择简体中文、English。
+双击通知区域的 NetworkGuard 盾牌图标打开 WPF 仪表盘（可能在折叠托盘中）；左侧导航与右键菜单提供设置、历史报告、网络诊断、检查更新。设置有常规、恢复策略、历史与通知三页。语言跟随系统，或手动选择简体中文、English。右上角或设置中的主题选择支持浅色、深色、跟随系统，切换立即生效，不重启后台守护。其余守护配置变更保存后按需重启守护和托盘。
 
 健康状态显示正常、异常或未检测；Google 专项状态独立展示。诊断窗口列出代理/普通路径、HTTP、耗时和原因。普通路径绕过 HTTP 代理，不保证绕过 TUN/VPN。只有在配置允许时才会额外执行普通路径诊断。
 

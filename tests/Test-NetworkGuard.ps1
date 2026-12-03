@@ -1,6 +1,7 @@
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
-foreach ($f in Get-ChildItem $root -Filter *.ps1 -Recurse -File) {
+$sourceScripts=@(Get-ChildItem -LiteralPath $root -Filter *.ps1 -File)+@(Get-ChildItem -LiteralPath $PSScriptRoot -Filter *.ps1 -File)
+foreach ($f in $sourceScripts) {
  $tokens=$null;$errors=$null
  [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName,[ref]$tokens,[ref]$errors)
  if ($errors) {throw ('Parse failed: '+$f.Name+': '+($errors | Out-String))}

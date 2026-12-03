@@ -15,3 +15,13 @@ jobs:
       - name: Build and validate installation package
         shell: powershell
         run: .\tests\Test-Package.ps1
+      - name: Install pinned WiX build tool
+        shell: powershell
+        run: |
+          dotnet tool install wix --version 5.0.2 --tool-path .\dist\tools\wix --source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { throw 'WiX tool install failed' }
+      - name: Build and verify EXE and MSI
+        shell: powershell
+        run: |
+          .\build-installers.ps1
+          .\tests\Test-Installers.ps1
