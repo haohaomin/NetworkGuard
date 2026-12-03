@@ -5,7 +5,7 @@ $ErrorActionPreference='Stop'
 if (-not $OutputDirectory) {$OutputDirectory=Join-Path $PSScriptRoot 'dist'}
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $OutputDirectory=(Get-Item -LiteralPath $OutputDirectory).FullName
-$files=@('guard.ps1','controller.ps1','settings-lib.ps1','history-lib.ps1','report.ps1','tray.ps1','update.ps1','install.ps1','uninstall.ps1','config.example.json','setup.cmd','README.md','README.en.md','LICENSE','CHANGELOG.md','SECURITY.md')
+$files=@('guard.ps1','controller.ps1','settings-lib.ps1','history-lib.ps1','localization.ps1','probe-lib.ps1','report.ps1','tray.ps1','update.ps1','install.ps1','uninstall.ps1','config.example.json','setup.cmd','README.md','README.en.md','LICENSE','CHANGELOG.md','SECURITY.md')
 $stage=Join-Path ([IO.Path]::GetTempPath()) ('NetworkGuard-build-'+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
 try {

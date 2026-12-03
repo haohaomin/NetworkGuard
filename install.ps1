@@ -1,12 +1,12 @@
-[CmdletBinding()]
-param([switch]$Start,[switch]$SafeAuto,[switch]$NoTray)
+﻿[CmdletBinding()]
+param([switch]$Start,[switch]$SafeAuto,[switch]$NoTray,[ValidateSet('auto','zh-CN','en-US')][string]$Language)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'settings-lib.ps1')
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {throw 'Run in administrator PowerShell'}
-$root=Join-Path $env:ProgramFiles 'NetworkGuard'
+$root=Get-NGInstallRoot
 $guard=Join-Path $root 'guard.ps1'
-$files=@('guard.ps1','controller.ps1','settings-lib.ps1','history-lib.ps1','report.ps1','tray.ps1','update.ps1','install.ps1','uninstall.ps1','config.example.json','README.md','README.en.md','LICENSE','CHANGELOG.md','SECURITY.md')
+$files=@('guard.ps1','controller.ps1','settings-lib.ps1','history-lib.ps1','localization.ps1','probe-lib.ps1','report.ps1','tray.ps1','update.ps1','install.ps1','uninstall.ps1','config.example.json','README.md','README.en.md','LICENSE','CHANGELOG.md','SECURITY.md')
 $old=Get-ScheduledTask -TaskName NetworkGuard -ErrorAction SilentlyContinue
 if ($old -and -not ($old.Actions.Arguments -like "*$guard*")) {throw 'Unrelated task named NetworkGuard'}
 if ($old -and $old.Principal.UserId -notin @($identity.Name,$env:USERNAME,$identity.User.Value)) {throw 'Task belongs to another user'}
@@ -39,11 +39,10 @@ $cfgFile=Join-Path $root 'config.json'
 $cfg=Get-Content (Join-Path $PSScriptRoot 'config.example.json') -Raw | ConvertFrom-Json
 if (Test-Path $cfgFile) {
  $prior=Get-Content $cfgFile -Raw | ConvertFrom-Json
- foreach ($p in $cfg.PSObject.Properties) {
-  if ($null -ne $prior.PSObject.Properties[$p.Name]) {$cfg.PSObject.Properties[$p.Name].Value=$prior.PSObject.Properties[$p.Name].Value}
- }
+ $cfg=Merge-NGConfig $cfg $prior
 }
 if ($SafeAuto) {$cfg.Mode='SafeAuto'}
+if ($Language) {$cfg.Language=$Language}
 [void](Test-NGConfig $cfg)
 $backupRoot=Join-Path $root ('backup-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 $existing=@(($files+@('config.json','README.txt')) | Where-Object {Test-Path -LiteralPath (Join-Path $root $_)})

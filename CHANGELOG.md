@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-rc.2 (prerelease)
+
+- Redesigned Windows dashboard, shield tray icon, grouped settings, diagnostic results and update dialogs.
+- Simplified Chinese and English resource catalogs; system-language detection and explicit language selection. Localized status labels and notifications.
+- Independent Google 204 probe with a configurable interval; strict TLS/status validation and explicit not-tested state. Default connectivity targets are Baidu and Example; migration preserves custom target lists.
+- Localized HTML reports with daily sample trends and retained event history.
+- Protected registered runtime-path support for upgrades after relocation; stronger registry/ACL checks and fallback preconditions.
+- Added probe, migration, localization, UI and daily-report tests. Live destructive recovery remains opt-in and unvalidated.
+
 ## 1.0.0-rc.1 (prerelease)
 
 - 0.3 roadmap: verified local controller integration, opt-in API DNS flush and TUN recovery/rollback transaction; mock controller HTTP tests.

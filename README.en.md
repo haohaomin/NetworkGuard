@@ -1,64 +1,73 @@
 # NetworkGuard for Windows
 
-Local Windows network watchdog and conservative self-recovery for Clash Verge Rev / Mihomo, using Windows PowerShell 5.1 and WinForms.
+A local Windows network watchdog and conservative recovery tool for Clash Verge Rev / Mihomo, built with Windows PowerShell 5.1 and WinForms.
 
-**1.0.0-rc.1 is a prerelease, not a stable 1.0 release.**
+**1.0.0-rc.2 is a prerelease, not a stable 1.0 release.**
 
 ## Features
 
-- Physical link/IP/route checks, DNS and multiple certificate-validated HTTPS probes, local proxy/Clash GUI/core/service diagnostics.
-- Verified loopback Mihomo controller readout; optional authenticated DNS flush and gated runtime TUN disable/rollback trial.
-- SafeAuto can clear Windows DNS cache and start a verified stopped Clash service. Running-service restart, direct fallback, API DNS flush and TUN trials are separate opt-ins.
-- Independent non-elevated Windows tray, dashboard, state-change notifications and graphical settings (UAC required to change configuration).
-- Bounded local history, UTC event timeline, HTML report and JSON summaries.
-- Per-user logon tasks, action cooldowns/circuit breakers, upgrade backup, install ZIP with SHA-256, manual update check and verified download.
+- Physical link/IP/route checks, DNS, certificate-validated HTTPS and local proxy/Clash GUI/core/service diagnostics.
+- Independent Google 204 connectivity probe with path, response code, latency, timestamp and failure classification. A Google-only failure does not trigger general recovery. Default general targets are Baidu and Example; the former Microsoft default is removed during migration, and custom target lists are preserved.
+- Redesigned Windows dashboard, shield tray icon, grouped graphical settings, diagnostic and update dialogs, status notifications, Simplified Chinese and English language catalogs (system default or manual selection).
+- SafeAuto can clear Windows DNS cache or start a stopped, verified Clash service after repeated failures. Optional authenticated Mihomo DNS flush, running-service restart, direct fallback and gated runtime TUN trials are off by default.
+- Bounded local history, daily sample trends, event timeline, bilingual HTML reports and JSON summaries.
+- Per-user logon tasks, action cooldowns/circuit breakers, protected install path support, configuration migration and backup, ZIP installer with SHA-256 and explicit update downloads.
 
 ## Install or upgrade
 
-Download the ZIP and its .sha256 file from [Releases](https://github.com/haohaomin/NetworkGuard/releases), verify the digest and review source, extract, and double-click setup.cmd. Alternatively, in administrator PowerShell:
+Download the ZIP and its SHA-256 file from [Releases](https://github.com/haohaomin/NetworkGuard/releases). Verify the digest, review source, extract, and double-click setup.cmd. Alternatively, in administrator PowerShell:
 
 ```powershell
 git clone https://github.com/haohaomin/NetworkGuard.git
 cd NetworkGuard
 .\tests\Test-NetworkGuard.ps1
-.\install.ps1 -Start
+.\install.ps1 -Start -Language en-US
 ```
 
-Fresh installations default to Monitor. Use -SafeAuto only if you want bounded repairs; -NoTray omits the tray. Upgrades preserve known settings and back up the old installation files/config. Scheduled tasks execute from Program Files, not a user-writable checkout. The guard is elevated; the tray is not. Closing the tray does not stop the guard.
+Fresh installations default to Monitor. Use -SafeAuto only if you want bounded recovery; -NoTray omits the tray. Language accepts auto, zh-CN or en-US. Upgrades preserve recognized settings/history and back up previous files. The elevated task runs from a protected installation directory, not a user-writable checkout; the tray runs without elevation. Closing the tray does not stop the guard.
 
-RemoteSigned may block downloaded unsigned scripts. After verifying the digest and reviewing source, unblock the trusted ZIP before extraction if necessary. Do not weaken global execution policy. A checksum is not a code signature.
+Program Files is the default. An existing administrator-registered top-level local runtime (HKLM:\SOFTWARE\NetworkGuard, InstallRoot) is reused only after its registry and filesystem ACLs are verified.
 
-## Operations
+RemoteSigned may block downloaded unsigned scripts. Verify the digest and review source, then unblock the trusted ZIP before extraction if necessary. Never weaken global execution policy. A checksum is not a code signature.
+
+## UI and operations
+
+Double-click the shield icon (possibly in notification overflow) to open the dashboard. Right-click for settings, reports, diagnostics and updates. Settings are grouped into General, Recovery, and History & notifications tabs. Saving restarts the guard and tray to apply settings, including language. The diagnostic grid lists proxy/ordinary path, status, HTTP response, latency and error type. Not tested means a check was unnecessary or disabled. Machine-readable JSON/log keys remain stable English codes.
 
 ```powershell
-& "$env:ProgramFiles\NetworkGuard\guard.ps1" -Diagnose
-Get-Content "$env:ProgramFiles\NetworkGuard\status.json"
-& "$env:ProgramFiles\NetworkGuard\report.ps1" -Days 30 -Open
-& "$env:ProgramFiles\NetworkGuard\report.ps1" -Days 7 -Json
-& "$env:ProgramFiles\NetworkGuard\update.ps1" -IncludePreview
-& "$env:ProgramFiles\NetworkGuard\update.ps1" -IncludePreview -Download
-Stop-ScheduledTask -TaskName NetworkGuard
-Start-ScheduledTask -TaskName NetworkGuard
-& "$env:ProgramFiles\NetworkGuard\uninstall.ps1"
+$ng = Join-Path $env:ProgramFiles 'NetworkGuard'
+$registered = (Get-ItemProperty 'HKLM:\SOFTWARE\NetworkGuard' -ErrorAction SilentlyContinue).InstallRoot
+if ($registered) { $ng = $registered }
+& "$ng\guard.ps1" -Diagnose
+Get-Content "$ng\status.json"
+& "$ng\report.ps1" -Days 30 -Language en-US -Open
+& "$ng\report.ps1" -Days 7 -Json
+& "$ng\update.ps1" -IncludePreview
+& "$ng\update.ps1" -IncludePreview -Download
 ```
 
-Double-click the tray icon (possibly hidden in notification overflow) to open the dashboard. Right-click for settings, history report, diagnostics and update check. Edit installed config.json or save through the settings window; restart the watchdog to apply manual edits. Update checks are explicitly initiated, not background telemetry. Downloads are verified against the associated release SHA-256 and are never executed automatically.
+Administrators can stop/start the NetworkGuard task. Run & "$ng\uninstall.ps1" to uninstall. Update checks are user-initiated, not background telemetry; downloads are verified against the release checksum and never executed automatically.
+
+## Configuration
+
+Edit installed config.json or use the settings UI. Restart the watchdog after manual edits. Default Mode=Monitor, Language=auto, IntervalSec=15, FailThreshold=3, EnableGoogleCheck=true, GoogleIntervalSec=60, CooldownSec=60, MinDnsFlushIntervalSec=900, AutoFlushDns=true, AllowClashServiceStart=true, HistoryIntervalSec=60. History and notifications are enabled. Ordinary-route diagnostics, direct fallback, running-service restart, API DNS flush and TUN recovery are opt-ins.
 
 ## Safety and privacy
 
-Controller integration uses only a verified IPv4 loopback listener in the expected Clash service core layout. Credentials remain in process memory and are excluded from diagnostics and history. NetworkGuard does not enable the controller, edit Clash YAML, or open ports. See [Mihomo API](https://wiki.metacubex.one/en/api/).
+Controller integration uses a verified IPv4 loopback listener in the expected Clash service core layout. Credentials remain in process memory and are excluded from outputs/history. NetworkGuard does not enable the controller, edit Clash YAML or open ports. See the [Mihomo API](https://wiki.metacubex.one/en/api/).
 
-TUN trials require explicit opt-in, direct diagnostics, a functioning physical link and gateway, confirmed configured/runtime TUN, an authenticated controller and no other active nonphysical adapters. Failed trials attempt rollback only against the same verified runtime/configuration. Successful trials leave runtime TUN disabled, and successful or uncertain trials block repeats until manual review of tun-state.json and actual Clash state. Restore TUN manually if appropriate. Stop the guard and back up/remove that state file only after checking actual state and deliberately deciding whether another trial is appropriate. Direct fallback and TUN changes can expose direct application traffic. This is not a VPN kill switch. DNS server addresses, network adapters and Winsock are not reset.
+TUN trials require explicit opt-in, ordinary-route diagnostics, a functioning physical link and gateway, confirmed configured/runtime TUN, an authenticated controller and no other active nonphysical adapters. Failed trials attempt rollback only against the same verified runtime/configuration. Successful trials leave runtime TUN disabled; successful or uncertain trials block repeats until manual review of tun-state.json and actual Clash state. Restore TUN manually if appropriate. Stop the guard before backing up/removing the state file, and only after verifying actual state and deciding whether another trial is appropriate. Ordinary-route probes bypass HTTP proxy, not necessarily OS TUN/VPN. Direct fallback and TUN changes can expose direct traffic. This is not a VPN kill switch. No automatic DNS server, adapter or Winsock resets.
 
-History is bounded to about 8 MiB plus the final record, with minute-scale samples and transition/recovery events. The healthy sample percentage is not a time-weighted uptime SLA. History starts with the new version. Runtime files and reports stay local; review sensitive details before sharing. No telemetry.
+History is bounded to about 8 MiB plus a final record, with minute-scale samples and transition/recovery records. Reports show daily sample proportions and UTC timestamps, not time-weighted uptime. Startup may also create a state record. Runtime data stays local. Review diagnostic output before sharing.
 
-## Test and build
+## Testing and building
 
 ```powershell
 .\tests\Test-NetworkGuard.ps1
+.\tests\Test-Package.ps1
 .\build-package.ps1
 ```
 
-Tests cover policy, mock TUN transactions, actual HTTP against a simulated local controller, configuration validation, history, report, UI construction and updates. Real outage injection, live TUN mutation, real service restart and broad long-duration compatibility testing are still outstanding. Unsupported controller/Clash layouts are treated conservatively.
+Tests cover policy, simulated TUN transactions and real HTTP against a mock loopback controller, probe response/error/cache behavior, config migration, both languages, daily reports, UI construction, updates and package integrity. Live outage injection, live TUN mutations, actual service restart and broad long-duration compatibility testing remain outstanding.
 
 MIT License.

@@ -1,5 +1,6 @@
 {
   "Mode": "Monitor",
+  "Language": "auto",
   "IntervalSec": 15,
   "FailThreshold": 3,
   "CooldownSec": 60,
@@ -14,8 +15,9 @@
   "EnableHistory": true,
   "HistoryIntervalSec": 60,
   "EnableNotifications": true,
+  "EnableGoogleCheck": true,
+  "GoogleIntervalSec": 60,
   "Targets": [
-    "https://www.microsoft.com/",
     "https://www.baidu.com/",
     "https://example.com/"
   ]

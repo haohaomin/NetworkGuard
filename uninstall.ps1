@@ -1,7 +1,8 @@
 ﻿param([switch]$RestoreProxy,[switch]$Purge)
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'settings-lib.ps1')
 $root=$PSScriptRoot
-if ($root -ne (Join-Path $env:ProgramFiles 'NetworkGuard')) {throw 'Run uninstall from the installed Program Files directory'}
+if ($root -ne (Get-NGInstallRoot)) {throw 'Run uninstall from the registered installed directory'}
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {throw 'Run in administrator PowerShell'}
 $task=Get-ScheduledTask -TaskName NetworkGuard -ErrorAction SilentlyContinue
@@ -50,5 +51,12 @@ public static class NGRefresh {
   Move-Item -LiteralPath $backup -Destination "$backup.closed" -Force
  }
 }
-if ($Purge) { Remove-Item -LiteralPath $root -Recurse -Force }
+if ($Purge) {
+ Remove-Item -LiteralPath $root -Recurse -Force
+ $rk='HKLM:\SOFTWARE\NetworkGuard'
+ if (Test-Path -LiteralPath $rk) {
+  $p=Get-ItemProperty -LiteralPath $rk -ErrorAction Stop
+  if ($p.PSObject.Properties['InstallRoot'] -and $p.InstallRoot -eq $root) {Remove-ItemProperty -LiteralPath $rk -Name InstallRoot -ErrorAction Stop}
+ }
+}
 'NetworkGuard watchdog and tray tasks removed. Scripts and logs retained unless -Purge.'

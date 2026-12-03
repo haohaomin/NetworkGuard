@@ -6,6 +6,7 @@ $root=$PSScriptRoot
 . (Join-Path $root 'settings-lib.ps1')
 . (Join-Path $root 'controller.ps1')
 . (Join-Path $root 'history-lib.ps1')
+. (Join-Path $root 'probe-lib.ps1')
 $log=Join-Path $root 'guard.log'
 $status=Join-Path $root 'status.json'
 $state=Join-Path $root 'recovery-state.json'
@@ -19,8 +20,7 @@ function Field($o,[string]$n,$default=$null) {
  if ($null -ne $o -and $null -ne $o.PSObject.Properties[$n]) { return $o.PSObject.Properties[$n].Value }; return $default
 }
 function Save-Json($path,$o) {
- $tmp="$path.tmp"; $o | ConvertTo-Json -Depth 7 | Set-Content -LiteralPath $tmp -Encoding UTF8
- Move-Item -LiteralPath $tmp -Destination $path -Force
+ Write-NGJson $path $o
 }
 function Load-Json($path) {
  if (Test-Path -LiteralPath $path) { return (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json) }; return $null
@@ -64,16 +64,15 @@ function Test-Port([int]$port) {
  try { $ar=$c.BeginConnect('127.0.0.1',$port,$null,$null); if (-not $ar.AsyncWaitHandle.WaitOne(1200)) { return $false }; $c.EndConnect($ar); return $c.Connected }
  catch { return $false } finally { if ($ar) { $ar.AsyncWaitHandle.Close() }; $c.Close() }
 }
-function Test-Https([int]$port=0) {
+function Test-Https([int]$port=0,[switch]$BaseOnly) {
  foreach ($url in $cfg.Targets) {
-  $a=@('--disable','--silent','--connect-timeout','3','--max-time','5','--output','NUL','--write-out','%{http_code}')
-  if ($port -gt 0) { $a+=@('--proxy',"http://127.0.0.1:$port",'--noproxy','never-match.invalid') } else { $a+=@('--noproxy','*') }
-  $a+=$url
-  try { $code=& "$env:SystemRoot\System32\curl.exe" @a; if ($LASTEXITCODE -eq 0 -and [string]$code -match '^[23][0-9]{2}$') { return $true } } catch {}
- }; return $false
+  if ((Invoke-NGProbe $url $port).Success) {return $true}
+ }
+ if (-not $BaseOnly -and $port -gt 0 -and $cfg.EnableGoogleCheck) {return (Get-NGGoogleObservation $port $cfg.GoogleIntervalSec $true).Success}
+ return $false
 }
 function Test-Dns {
- foreach ($n in @('www.microsoft.com','www.baidu.com','example.com')) {
+ foreach ($n in @($cfg.Targets | ForEach-Object {([uri]$_).DnsSafeHost} | Select-Object -Unique)) {
   try { if (@(Resolve-DnsName -Name $n -Type A -DnsOnly -QuickTimeout -ErrorAction Stop | Where-Object { Field $_ 'IPAddress' $null }).Count -gt 0) { return $true } } catch {}
  }; return $false
 }
@@ -94,17 +93,30 @@ function Classify($physical,$supported,$enabled,$proxy,$direct,$dns) {
 function Health {
  $link=Physical-State; $p=Proxy-State
  $supported=((-not $p.Pac) -and ((-not $p.Enabled) -or $p.Port -gt 0))
- $portOk=$null;$proxyOk=$null;$directOk=$null;$dnsOk=$null;$gwOk=$null
+ $portOk=$null;$proxyOk=$null;$directOk=$null;$dnsOk=$null;$gwOk=$null;$google=$null
  if ($link.Kind -eq 'READY' -and $supported) {
   if ($p.Enabled) {
    $portOk=Test-Port $p.Port; $proxyOk=$false
-   if ($portOk) { $proxyOk=Test-Https $p.Port }
-   if (-not $proxyOk -and $cfg.AllowDirectDiagnostics) { $directOk=Test-Https }
-  } else { $directOk=Test-Https }
+   if ($portOk) {
+    $proxyOk=Test-Https $p.Port -BaseOnly
+    if ($cfg.EnableGoogleCheck) {
+     $google=Get-NGGoogleObservation $p.Port $cfg.GoogleIntervalSec (-not $proxyOk)
+     if ($google.Success) {$proxyOk=$true}
+    }
+   }
+   if (-not $proxyOk -and $cfg.AllowDirectDiagnostics) { $directOk=Test-Https -BaseOnly }
+  } else {
+   $directOk=Test-Https -BaseOnly
+   if ($cfg.EnableGoogleCheck) {
+    $google=Get-NGGoogleObservation 0 $cfg.GoogleIntervalSec (-not $directOk)
+    if ($google.Success) {$directOk=$true}
+   }
+  }
   if ($proxyOk -ne $true -and $directOk -ne $true) { $dnsOk=Test-Dns; $gwOk=Test-Gateway $link.Gateway }
  }
+ if (-not $google) {$script:NGGoogleCache=$null}
  $kind=Classify $link.Kind $supported $p.Enabled $proxyOk $directOk $dnsOk
- [pscustomobject]@{Version=$NGVersion;Time=(Get-Date).ToString('o');State=$kind;Mode=$runMode;PhysicalAdapters=$link.Names;GatewayPing=$gwOk;ProxyEnabled=$p.Enabled;ProxyPort=$p.Port;ProxyGuard=$p.Guard;TunConfigured=$p.Tun;LocalProxyPort=$portOk;ProxyHttps=$proxyOk;DirectRouteHttps=$directOk;Dns=$dnsOk}
+ [pscustomobject]@{Version=$NGVersion;Time=(Get-Date).ToString('o');State=$kind;Mode=$runMode;PhysicalAdapters=$link.Names;GatewayPing=$gwOk;ProxyEnabled=$p.Enabled;ProxyPort=$p.Port;ProxyGuard=$p.Guard;TunConfigured=$p.Tun;LocalProxyPort=$portOk;ProxyHttps=$proxyOk;DirectRouteHttps=$directOk;Dns=$dnsOk;GoogleProbe=$google;ProbeStatus=[ordered]@{ProxyPort=(ConvertTo-NGProbeStatus $portOk);Proxy=(ConvertTo-NGProbeStatus $proxyOk);Ordinary=(ConvertTo-NGProbeStatus $directOk);Dns=(ConvertTo-NGProbeStatus $dnsOk);Gateway=(ConvertTo-NGProbeStatus $gwOk)}}
 }
 function Refresh-Proxy {
  if (-not ('NetworkGuard.WinInet' -as [type])) {
@@ -128,13 +140,16 @@ function Can-Fallback($p) {
  $m=Select-String -LiteralPath $path -Pattern '^\s*mixed-port\s*:\s*([0-9]+)\s*(?:#.*)?$' | Select-Object -First 1
  if (-not $m -or [int]$m.Matches[0].Groups[1].Value -ne $p.Port) { return $false }
  $virtual=@(Get-NetAdapter | Where-Object { $_.Status -eq 'Up' -and ($_.Name+' '+$_.InterfaceDescription) -match 'Wintun|Mihomo|Clash|WireGuard|Tailscale|TAP-Windows|OpenVPN' })
- return ($virtual.Count -eq 0)
+ return ($virtual.Count -eq 0 -and -not (Test-OtherVpn))
 }
 function Start-Fallback {
  if (-not $cfg.AllowDirectFallback -or -not $cfg.AllowDirectDiagnostics -or (Test-Path -LiteralPath $backup)) { return }
+ if ((Physical-State).Kind -ne 'READY') {return}
  $p=Proxy-State
  if (-not $p.Enabled -or -not (Can-Fallback $p)) { Log 'FALLBACK_SKIPPED: guard/TUN/config conditions not satisfied';return }
  if (-not (Test-Https)) { return }; if ((Test-Port $p.Port) -and (Test-Https $p.Port)) { return }
+ $current=Proxy-State
+ if (-not $current.Enabled -or $current.Server -ne $p.Server -or -not (Can-Fallback $current) -or (Physical-State).Kind -ne 'READY') {return}
  Save-Json $backup ([ordered]@{Time=(Get-Date).ToString('o');ProxyServer=$p.Server;ProxyEnable=1;Port=$p.Port})
  Set-ItemProperty -LiteralPath $key -Name ProxyEnable -Value 0; Refresh-Proxy; Log 'PROXY_FALLBACK: system proxy disabled; backup saved'
 }
@@ -189,13 +204,9 @@ function Test-RecoveryWindow([datetime]$now,[datetime]$last,[int]$minimum,[bool]
  return ((-not $attempted) -and ($now-$last).TotalSeconds -ge $minimum)
 }
 function Probe-Details([int]$port=0) {
- foreach ($url in $cfg.Targets) {
-  $a=@('--disable','--silent','--connect-timeout','3','--max-time','5','--output','NUL','--write-out','%{http_code}')
-  if ($port -gt 0) {$a+=@('--proxy',"http://127.0.0.1:$port",'--noproxy','never-match.invalid')} else {$a+=@('--noproxy','*')}
-  $a+=$url;$sw=[Diagnostics.Stopwatch]::StartNew();$code='000';$exit=1
-  try {$code=[string](& "$env:SystemRoot\System32\curl.exe" @a);$exit=$LASTEXITCODE} catch {} finally {$sw.Stop()}
-  [pscustomobject]@{Target=$url;HttpCode=$code;CurlExit=$exit;ElapsedMs=$sw.ElapsedMilliseconds;Success=($exit -eq 0 -and $code -match '^[23][0-9]{2}$')}
- }
+ $urls=@($cfg.Targets)
+ if($cfg.EnableGoogleCheck){$urls+=Get-NGGoogleUrl}
+ foreach ($url in $urls) {Invoke-NGProbe $url $port}
 }
 function Diagnose-Report {
  $h=Health;$p=Proxy-State;$c=Clash-State
@@ -203,7 +214,9 @@ function Diagnose-Report {
  if ($h.State -notin @('NO_PHYSICAL_LINK','LINK_NO_ROUTE','PROXY_UNVERIFIED')) {
   if ($p.Enabled -and $p.Port -gt 0) {$proxy=@(Probe-Details $p.Port)}
   if ((-not $p.Enabled) -or $cfg.AllowDirectDiagnostics) {$direct=@(Probe-Details)}
-  foreach ($n in @('www.microsoft.com','www.baidu.com','example.com')) {
+  $names=@($cfg.Targets|ForEach-Object {([uri]$_).DnsSafeHost})
+  if($cfg.EnableGoogleCheck){$names+='www.google.com'}
+  foreach ($n in @($names|Select-Object -Unique)) {
    $ok=$false;try {$ok=(@(Resolve-DnsName -Name $n -Type A -DnsOnly -QuickTimeout -ErrorAction Stop | Where-Object {Field $_ 'IPAddress' $null}).Count -gt 0)} catch {}
    $dns+=[pscustomobject]@{Name=$n;Success=$ok}
   }
@@ -300,6 +313,7 @@ try {
  $serviceAttempted=$false;$dnsAttempted=$false;$fallbackAttempted=$false;$holdLogged=$false
  $apiAttempted=$false;$tunAttempted=$false;$historyAt=[datetime]::MinValue
  $controllerAt=[datetime]::MinValue;$controller=$null
+ $previousGoogle=''
  $samples=0L;$healthySamples=0L;$recoveryAttempts=0L;$started=[datetime]::UtcNow
  while ($true) {
   try {
@@ -310,13 +324,19 @@ try {
     $controller=Get-NGControllerInfo $clash;$controllerAt=$now
    }
    $h | Add-Member NoteProperty Controller $controller
+   $googleStatus='NotTested';$googleKey='NotTested'
+   if($h.GoogleProbe){$googleStatus=$h.GoogleProbe.Status;$googleKey="$($h.GoogleProbe.Route):$googleStatus"}
+   if($googleKey -ne $previousGoogle){
+    if($cfg.EnableGoogleCheck){Log "GOOGLE_STATUS: $googleKey"}
+    $previousGoogle=$googleKey
+   }
    if ($cfg.EnableHistory) {
     if ($kind -ne $previous) {Write-NGHistory $root 'Transition' $kind}
     if (($now-$historyAt).TotalSeconds -ge $cfg.HistoryIntervalSec) {Write-NGHistory $root 'Sample' $kind;$historyAt=$now}
    }
    $action=Service-Decision $kind $h.ProxyEnabled $h.LocalProxyPort $c.GuiRunning $c.CoreRunning $c.ServiceStatus $cfg.AllowClashServiceStart $cfg.AllowClashServiceRestart
    if ($kind -ne $previous -or ($now-$heartbeat).TotalMinutes -ge 5) {
-    Log ('STATE '+$kind+' proxy='+$h.ProxyHttps+' direct='+$h.DirectRouteHttps+' dns='+$h.Dns+' gatewayPing='+$h.GatewayPing);$heartbeat=$now
+    Log ('STATE '+$kind+' proxy='+$h.ProbeStatus.Proxy+' ordinary='+$h.ProbeStatus.Ordinary+' dns='+$h.ProbeStatus.Dns+' gateway='+$h.ProbeStatus.Gateway+' google='+$googleStatus);$heartbeat=$now
    }
    if ($kind -like 'HEALTHY_*') {
     $fail=0;$healthySamples++;$dnsAttempted=$false;$serviceAttempted=$false;$fallbackAttempted=$false;$holdLogged=$false;$apiAttempted=$false;$tunAttempted=$false
@@ -359,7 +379,7 @@ try {
    $fail=0;$script:restoreCount=0;$previous=''
    Log ('CHECK_ERROR: '+$_.Exception.GetType().Name)
    if ($cfg.EnableHistory -and ([datetime]::UtcNow-$historyAt).TotalSeconds -ge $cfg.HistoryIntervalSec) {Write-NGHistory $root 'Sample' 'CHECK_ERROR';$historyAt=[datetime]::UtcNow}
-   Save-Json $status ([ordered]@{Time=(Get-Date).ToString('o');State='CHECK_ERROR';Mode=$runMode})
+   Save-Json $status ([ordered]@{Version=$NGVersion;Time=(Get-Date).ToString('o');State='CHECK_ERROR';Mode=$runMode;ConsecutiveFailures=0})
   }
   Start-Sleep -Seconds $cfg.IntervalSec
  }
