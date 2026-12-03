@@ -374,6 +374,35 @@ $extra=@{
  }
 }
 foreach($locale in $extra.Keys){foreach($key in $extra[$locale].Keys){$script:NGCatalog[$locale][$key]=$extra[$locale][$key]}}
+$workbenchText=@{
+ 'en-US'=@{
+  ShellOverview='Overview'; ShellSettings='Settings'; ShellHistory='History'; ShellDiagnostics='Diagnostics'; ShellUpdates='Updates'
+  ShellOverviewDesc='Live connection health and watchdog activity'; ShellSettingsDesc='Personal preferences and protected recovery policy'; ShellHistoryDesc='Local samples and recovery timeline'; ShellDiagnosticsDesc='Run a read-only check without changing your network'; ShellUpdatesDesc='Check published versions and installation packages'
+  PreferencesTab='Personal'; NetworkTab='Monitoring'; PolicyTab='Recovery'; HistoryTab2='History'
+  PersonalNote='Language, appearance and notifications are saved for your Windows account immediately. No administrator permission or restart is required.'
+  PolicyNote='Edit freely. Administrator approval is required only to apply a changed protected policy; the watchdog reloads it at a safe boundary.'
+  ApplyPolicy='Apply policy'; ReloadPolicy='Reload'; PolicyClean='All changes saved'; PolicyDirty='Unsaved recovery policy'; PolicyInvalid='Check the highlighted values and ranges.'; PolicyRiskAck='I understand the newly enabled actions may change network routes or interrupt connections.'
+  PolicyNeedsAck='Acknowledge only the newly enabled high-risk actions.'; PolicyApplying='Applying policy at the next safe watchdog boundary...'; PolicySaved='Policy applied without restarting the watchdog.'; PolicySavedStopped='Policy saved. It will take effect when the watchdog starts.'
+  PolicyStale='Settings changed elsewhere. Reload before applying.'; PolicyCancelled='Administrator approval was cancelled. No policy was changed.'; PolicyBusy='Another update or a pending TUN trial prevents this change.'; PolicyRollback='Policy acknowledgement failed. The previous revision was restored if unchanged by another editor.'; PolicyFailed='Could not apply policy. Review the current config and log.'; PolicyNotReady='Unable to read the protected configuration.'; PolicyRejected='Invalid configuration: recovery paused.'
+  RunDiagnostics='Run diagnostics'; RunUpdateCheck='Check for updates'; Refresh='Refresh'; ExportReport='Export HTML'; ExportSaved='Report saved'; IdleDiagnostic='Ready to check. No network settings will be changed.'; IdleUpdate='Ready to check published releases.'; ToolFailed='Could not finish this check. Try again.'; LastUpdated='Updated'; Period7='7 days'; Period30='30 days'; Period90='90 days'; HistoryEmpty='No retained samples'; RecentEvents='Recent events'
+  RunningCheck='Working...'; ActivePage='Workspace'; Watchdog='Watchdog'; PolicyRevision='Policy revision'; NotRunning='Not running'; OpenFolder='Open folder'
+  PrefFailed='Could not save this personal preference.'; ExitApplyBusy='A policy update is still in progress.'; ShellTest='Single-window workspace'
+ }
+ 'zh-CN'=@{
+  ShellOverview='概览'; ShellSettings='设置'; ShellHistory='历史'; ShellDiagnostics='诊断'; ShellUpdates='更新'
+  ShellOverviewDesc='实时连接健康与守护状态'; ShellSettingsDesc='个人偏好与受保护的后台策略'; ShellHistoryDesc='本地采样统计与故障恢复时间线'; ShellDiagnosticsDesc='执行只读检查，不改变网络配置'; ShellUpdatesDesc='检查发布版本与安装包'
+  PreferencesTab='个人偏好'; NetworkTab='网络检测'; PolicyTab='恢复策略'; HistoryTab2='历史记录'
+  PersonalNote='语言、外观和通知即时保存在当前 Windows 用户下，无需管理员权限，也无需重启。'
+  PolicyNote='可直接编辑。只有提交实际变化的受保护策略才需要管理员授权；守护程序将在安全检测边界加载新策略。'
+  ApplyPolicy='应用后台策略'; ReloadPolicy='重新读取'; PolicyClean='所有更改已保存'; PolicyDirty='后台策略有未保存更改'; PolicyInvalid='请检查输入值和允许范围。'; PolicyRiskAck='我了解新启用的操作可能改变网络路径或中断连接。'
+  PolicyNeedsAck='仅需确认本次新启用的高风险操作。'; PolicyApplying='正在等待守护程序在安全边界应用策略…'; PolicySaved='策略已生效，未重启后台守护。'; PolicySavedStopped='策略已保存，将在守护程序启动时生效。'
+  PolicyStale='配置已在其他地方修改，请重新读取后再提交。'; PolicyCancelled='已取消管理员授权，未修改后台策略。'; PolicyBusy='正在升级或 TUN 恢复试验尚未结束，暂不能提交。'; PolicyRollback='策略生效验证失败；若未被其他操作修改，已恢复上一版。'; PolicyFailed='无法应用策略，请检查当前配置与日志。'; PolicyNotReady='无法读取受保护的配置。'; PolicyRejected='配置无效：已暂停自动恢复。'
+  RunDiagnostics='开始诊断'; RunUpdateCheck='检查新版本'; Refresh='刷新'; ExportReport='导出 HTML'; ExportSaved='报告已保存'; IdleDiagnostic='准备就绪。诊断不会改变网络配置。'; IdleUpdate='准备就绪。点击按钮检查发布版本。'; ToolFailed='未能完成本次检查，请重试。'; LastUpdated='最近更新'; Period7='近 7 天'; Period30='近 30 天'; Period90='近 90 天'; HistoryEmpty='暂无保留采样'; RecentEvents='近期事件'
+  RunningCheck='正在处理…'; ActivePage='工作台'; Watchdog='后台守护'; PolicyRevision='策略版本'; NotRunning='未运行'; OpenFolder='打开目录'
+  PrefFailed='无法保存此项个人偏好。'; ExitApplyBusy='后台策略正在提交，请等待本次操作结束。'; ShellTest='单窗口工作台'
+ }
+}
+foreach($locale in $workbenchText.Keys){foreach($key in $workbenchText[$locale].Keys){$script:NGCatalog[$locale][$key]=$workbenchText[$locale][$key]}}
 $script:NGLocale='en-US'
 function Set-NGLanguage([string]$language='auto') {
  if($language -eq 'auto' -or -not $language){$language='en-US';if([Globalization.CultureInfo]::CurrentUICulture.Name -like 'zh*'){$language='zh-CN'}}

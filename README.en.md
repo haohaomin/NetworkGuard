@@ -2,13 +2,14 @@
 
 A local Windows network watchdog and conservative recovery tool for Clash Verge Rev / Mihomo, built with Windows PowerShell 5.1 and WPF/XAML, using the native Windows notification icon.
 
-**1.0.0-rc.3 is a prerelease, not a stable 1.0 release.**
+**1.0.0-rc.4 is a prerelease, not a stable 1.0 release.**
 
 ## Features
 
 - Physical link/IP/route checks, DNS, certificate-validated HTTPS and local proxy/Clash GUI/core/service diagnostics.
 - Independent Google 204 connectivity probe with path, response code, latency, timestamp and failure classification. A Google-only failure does not trigger general recovery. Default general targets are Baidu and Example; the former Microsoft default is removed during migration, and custom target lists are preserved.
-- Modern WPF dashboard with navigation, rounded cards, grouped settings, diagnostic and update dialogs; Chinese and English catalogs. Instant light/dark/system themes persist per user without restarting the watchdog.
+- Single-window WPF workspace with overview, settings, history, diagnostics and updates; Chinese and English catalogs. Language, theme and notifications are immediate per-user preferences and require no elevation or restart.
+- Changed protected policies require one administrator approval at Apply. A fixed, validated policy helper accepts only allowlisted fields, and the guard reloads the revision at a safe check boundary without restarting.
 - SafeAuto can clear Windows DNS cache or start a stopped, verified Clash service after repeated failures. Optional authenticated Mihomo DNS flush, running-service restart, direct fallback and gated runtime TUN trials are off by default.
 - Bounded local history, daily sample trends, event timeline, bilingual HTML reports and JSON summaries.
 - Per-user logon tasks, action cooldowns/circuit breakers, protected install path support, configuration migration and backup, standalone EXE installer, MSI deployment launcher, ZIP and SHA-256 checksums.
@@ -36,7 +37,7 @@ RemoteSigned may block downloaded unsigned scripts. Verify the digest and review
 
 ## UI and operations
 
-Double-click the shield icon (possibly in notification overflow) to open the WPF dashboard. The sidebar and tray menu provide settings, reports, diagnostics and updates. Settings are grouped into General, Recovery, and History & notifications tabs. Light/dark/system appearance switches immediately and does not restart the watchdog. Saving changed watchdog settings restarts the relevant processes, including language changes. The diagnostic grid lists proxy/ordinary path, status, HTTP response, latency and error type. Not tested means a check was unnecessary or disabled. Machine-readable JSON/log keys remain stable English codes.
+Double-click the shield icon (possibly in notification overflow) to open the WPF workspace. The sidebar and tray menu select pages in the same main window. History trends and events are displayed inline, with optional HTML export. Settings has Personal, Monitoring, Recovery and History tabs. Language, light/dark/system appearance and desktop notifications persist immediately for the current user. Editing settings does not elevate. Only a changed protected policy requires UAC at Apply; newly enabled high-risk operations have an inline acknowledgement. The guard validates and reloads the revision at a safe check boundary without a process restart. The diagnostic grid lists proxy/ordinary path, status, HTTP response, latency and error type. Not tested means a check was unnecessary or disabled. Machine-readable JSON/log keys remain stable English codes.
 
 ```powershell
 $ng = Join-Path $env:ProgramFiles 'NetworkGuard'
@@ -54,7 +55,7 @@ Administrators can stop/start the NetworkGuard task. Run & "$ng\uninstall.ps1" t
 
 ## Configuration
 
-Edit installed config.json or use the settings UI. Restart the watchdog after manual edits. Default Mode=Monitor, Language=auto, IntervalSec=15, FailThreshold=3, EnableGoogleCheck=true, GoogleIntervalSec=60, CooldownSec=60, MinDnsFlushIntervalSec=900, AutoFlushDns=true, AllowClashServiceStart=true, HistoryIntervalSec=60. History and notifications are enabled. Ordinary-route diagnostics, direct fallback, running-service restart, API DNS flush and TUN recovery are opt-ins.
+Edit the installed config.json or use the settings UI. The guard validates and reloads changed configurations at check boundaries; invalid configurations pause recovery. config-ack.json records the loaded revision. Personal preferences are stored separately for the current Windows user; Language and EnableNotifications in config.json are initial defaults. Default Mode=Monitor, Language=auto, IntervalSec=15, FailThreshold=3, EnableGoogleCheck=true, GoogleIntervalSec=60, CooldownSec=60, MinDnsFlushIntervalSec=900, AutoFlushDns=true, AllowClashServiceStart=true, HistoryIntervalSec=60. History and notifications are enabled. Ordinary-route diagnostics, direct fallback, running-service restart, API DNS flush and TUN recovery are opt-ins.
 
 ## Safety and privacy
 

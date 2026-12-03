@@ -8,6 +8,7 @@ foreach ($f in $sourceScripts) {
  "PARSE PASS $($f.Name)"
 }
 & (Join-Path $root 'guard.ps1') -SelfTest
+& (Join-Path $root 'apply-settings.ps1') -SelfTest
 & (Join-Path $PSScriptRoot 'Test-Modules.ps1')
 & (Join-Path $PSScriptRoot 'Test-Probes.ps1')
 & (Join-Path $root 'tray.ps1') -SelfTest

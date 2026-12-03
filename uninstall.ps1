@@ -1,10 +1,15 @@
 ﻿param([switch]$RestoreProxy,[switch]$Purge)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'settings-lib.ps1')
+. (Join-Path $PSScriptRoot 'policy-lib.ps1')
 $root=$PSScriptRoot
 if ($root -ne (Get-NGInstallRoot)) {throw 'Run uninstall from the registered installed directory'}
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {throw 'Run in administrator PowerShell'}
+$policyMutex=Get-NGPolicyMutex;$policyOwned=$false
+try{
+ try{$policyOwned=$policyMutex.WaitOne(0)}catch [Threading.AbandonedMutexException]{$policyOwned=$true}
+ if(-not $policyOwned){throw 'Another NetworkGuard policy or installation operation is running'}
 $task=Get-ScheduledTask -TaskName NetworkGuard -ErrorAction SilentlyContinue
 if ($task -and -not ($task.Actions.Arguments -like "*$(Join-Path $root 'guard.ps1')*")) { throw 'Existing unrelated task; refusing remove' }
 $tray=Get-ScheduledTask -TaskName NetworkGuardTray -ErrorAction SilentlyContinue
@@ -60,3 +65,4 @@ if ($Purge) {
  }
 }
 'NetworkGuard watchdog and tray tasks removed. Scripts and logs retained unless -Purge.'
+}finally{if($policyOwned){$policyMutex.ReleaseMutex()};$policyMutex.Dispose()}

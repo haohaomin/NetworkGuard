@@ -4,6 +4,7 @@ Set-StrictMode -Version 2
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
 . (Join-Path $root 'settings-lib.ps1')
+. (Join-Path $root 'policy-lib.ps1')
 . (Join-Path $root 'controller.ps1')
 . (Join-Path $root 'history-lib.ps1')
 . (Join-Path $root 'probe-lib.ps1')
@@ -287,9 +288,10 @@ if ($SelfTest) {
  if (Test-RecoveryWindow $now $now.AddMinutes(-16) 900 $true) {throw 'Incident breaker should block'}
  "PASS: $($cases.Count+$svcCases.Count+3) classification/recovery policy cases; no network changes"; return
 }
-$cfg=Load-Json (Join-Path $root 'config.json')
-if ($null -eq $cfg -and ($Once -or $Diagnose)) {$cfg=Load-Json (Join-Path $root 'config.example.json')}
-[void](Test-NGConfig $cfg)
+$configPath=Join-Path $root 'config.json'
+if (-not (Test-Path -LiteralPath $configPath) -and ($Once -or $Diagnose)) {$configPath=Join-Path $root 'config.example.json'}
+$initialConfig=Read-NGConfigSnapshot $configPath
+$cfg=$initialConfig.Config
 $runMode=$cfg.Mode; if ($Mode) { $runMode=$Mode }
 if ($Diagnose) {$runMode='Monitor'; Diagnose-Report | ConvertTo-Json -Depth 8;return}
 if ($Once) { $runMode='Monitor'; Health | ConvertTo-Json -Depth 5;return }
@@ -315,8 +317,26 @@ try {
  $controllerAt=[datetime]::MinValue;$controller=$null
  $previousGoogle=''
  $samples=0L;$healthySamples=0L;$recoveryAttempts=0L;$started=[datetime]::UtcNow
+ $configRevision='';$configRejected=$false
+ $ackPath=Join-Path $root 'config-ack.json'
  while ($true) {
   try {
+   # Only apply validated configuration at a cycle boundary, not during a repair.
+   # Preserve incident limits/cooldowns, but reset the consecutive-failure threshold.
+   try {
+    $snapshot=Read-NGConfigSnapshot $configPath
+    if ($snapshot.Hash -ne $configRevision -or $configRejected) {
+     $cfg=$snapshot.Config
+     $runMode=$cfg.Mode;if($Mode){$runMode=$Mode}
+     Save-Json $ackPath ([ordered]@{Version=$NGVersion;Revision=$snapshot.Hash;Time=[datetime]::UtcNow.ToString('o');Pid=$PID;Mode=$runMode})
+     $configRevision=$snapshot.Hash;$configRejected=$false
+     $fail=0;$script:restoreCount=0
+     Log ('CONFIG_APPLIED: revision='+$configRevision.Substring(0,12)+' mode='+$runMode)
+    }
+   }catch{
+    if(-not $configRejected){Log 'CONFIG_REJECTED: invalid or unreadable config; recovery paused'}
+    $configRejected=$true;$runMode='Monitor';$fail=0
+   }
    $h=Health;$now=[datetime]::UtcNow;$kind=$h.State;$samples++
    $c=Clash-State
    $h | Add-Member NoteProperty Clash $c
@@ -374,13 +394,24 @@ try {
    $h | Add-Member NoteProperty DirectFallbackAllowed $cfg.AllowDirectFallback
    $h | Add-Member NoteProperty FallbackActive (Test-Path -LiteralPath $backup)
    $h | Add-Member NoteProperty TunTrialBlocked $tunBlocked
+   $h | Add-Member NoteProperty ConfigRevision $configRevision
+   $h | Add-Member NoteProperty ConfigRejected $configRejected
    Save-Json $status $h;$previous=$kind
   } catch {
    $fail=0;$script:restoreCount=0;$previous=''
    Log ('CHECK_ERROR: '+$_.Exception.GetType().Name)
    if ($cfg.EnableHistory -and ([datetime]::UtcNow-$historyAt).TotalSeconds -ge $cfg.HistoryIntervalSec) {Write-NGHistory $root 'Sample' 'CHECK_ERROR';$historyAt=[datetime]::UtcNow}
-   Save-Json $status ([ordered]@{Version=$NGVersion;Time=(Get-Date).ToString('o');State='CHECK_ERROR';Mode=$runMode;ConsecutiveFailures=0})
+   Save-Json $status ([ordered]@{Version=$NGVersion;Time=(Get-Date).ToString('o');State='CHECK_ERROR';Mode=$runMode;ConsecutiveFailures=0;ConfigRevision=$configRevision;ConfigRejected=$configRejected})
   }
-  Start-Sleep -Seconds $cfg.IntervalSec
+  # Wake promptly for new config even with a long interval; probes themselves remain bounded.
+  $delay=[Diagnostics.Stopwatch]::StartNew()
+  while($delay.Elapsed.TotalSeconds -lt $cfg.IntervalSec){
+   Start-Sleep -Milliseconds 1000
+   try{
+    if($configRejected){[void](Read-NGConfigSnapshot $configPath);break}
+    if((Get-FileHash -LiteralPath $configPath -Algorithm SHA256).Hash -ine $configRevision){break}
+   }catch{if(-not $configRejected){break}}
+  }
+  $delay.Stop()
  }
 } finally { if ($owned) { $mutex.ReleaseMutex() };$mutex.Dispose() }

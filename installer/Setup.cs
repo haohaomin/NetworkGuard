@@ -20,6 +20,7 @@ internal static class Setup {
     private static readonly SecurityIdentifier SystemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
     private static readonly HashSet<string> Expected = new HashSet<string>(new string[] {
         "guard.ps1","controller.ps1","settings-lib.ps1","history-lib.ps1","localization.ps1","probe-lib.ps1","wpf-ui.ps1",
+        "workbench.ps1","policy-lib.ps1","preferences-lib.ps1","apply-settings.ps1",
         "report.ps1","tray.ps1","update.ps1","install.ps1","uninstall.ps1","config.example.json","setup.cmd",
         "README.md","README.en.md","LICENSE","CHANGELOG.md","SECURITY.md"
     }, StringComparer.Ordinal);

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-rc.4 (prerelease)
+
+- Replaced separate WPF settings/diagnostics/update dialogs and browser-first reports with a single integrated workspace.
+- Added inline history trends and events, retained settings drafts, immediate per-user language/theme/notification preferences, and asynchronous read-only tools.
+- Removed elevation from navigation; a fixed allowlisted policy helper requests UAC only when applying actual changes to protected settings. New high-risk options require an inline acknowledgement.
+- Added revision-based safe-point policy reload, acknowledgement, atomic replacement and rollback; existing recovery cooldowns remain intact.
+- Expanded navigation, draft, permission-boundary and four language/theme combination tests; updated installer allowlists.
+
 ## 1.0.0-rc.3 (prerelease)
 
 - WPF/XAML dashboard, grouped settings, diagnostic and update windows with modern resource-driven styles.

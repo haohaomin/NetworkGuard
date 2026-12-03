@@ -1,6 +1,7 @@
 # Local runtime/private data
 /config.json
 /status.json
+/config-ack.json
 /*.log
 /*.log.*
 /*-state.json
