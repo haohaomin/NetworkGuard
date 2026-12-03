@@ -3,10 +3,15 @@ param([ValidateSet('Monitor','SafeAuto')][string]$Mode,[switch]$Once,[switch]$Se
 Set-StrictMode -Version 2
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
+. (Join-Path $root 'settings-lib.ps1')
+. (Join-Path $root 'controller.ps1')
+. (Join-Path $root 'history-lib.ps1')
 $log=Join-Path $root 'guard.log'
 $status=Join-Path $root 'status.json'
 $state=Join-Path $root 'recovery-state.json'
 $serviceState=Join-Path $root 'service-state.json'
+$apiState=Join-Path $root 'api-dns-state.json'
+$tunState=Join-Path $root 'tun-state.json'
 $backup=Join-Path $root 'proxy-fallback.json'
 $key='HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
 $clash=Join-Path $env:APPDATA 'io.github.clash-verge-rev.clash-verge-rev'
@@ -23,6 +28,9 @@ function Load-Json($path) {
 function Log([string]$s) {
  if ((Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).Length -ge 2MB) { Move-Item -LiteralPath $log -Destination "$log.1" -Force }
  ('{0} {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$s) | Add-Content -LiteralPath $log -Encoding UTF8
+ if ($cfg.EnableHistory -and $s -match '^(RECOVERY_DNS|SERVICE_RECOVERY|PROXY_FALLBACK|PROXY_RESTORED|API_DNS_FLUSH|TUN_[A-Z_]+):') {
+  Write-NGHistory $root 'Recovery' $Matches[1]
+ }
 }
 function Flag($name) {
  $path=Join-Path $clash 'verge.yaml'; if (-not (Test-Path -LiteralPath $path)) { return $null }
@@ -96,7 +104,7 @@ function Health {
   if ($proxyOk -ne $true -and $directOk -ne $true) { $dnsOk=Test-Dns; $gwOk=Test-Gateway $link.Gateway }
  }
  $kind=Classify $link.Kind $supported $p.Enabled $proxyOk $directOk $dnsOk
- [pscustomobject]@{Version='0.2.0';Time=(Get-Date).ToString('o');State=$kind;Mode=$runMode;PhysicalAdapters=$link.Names;GatewayPing=$gwOk;ProxyEnabled=$p.Enabled;ProxyPort=$p.Port;ProxyGuard=$p.Guard;TunConfigured=$p.Tun;LocalProxyPort=$portOk;ProxyHttps=$proxyOk;DirectRouteHttps=$directOk;Dns=$dnsOk}
+ [pscustomobject]@{Version=$NGVersion;Time=(Get-Date).ToString('o');State=$kind;Mode=$runMode;PhysicalAdapters=$link.Names;GatewayPing=$gwOk;ProxyEnabled=$p.Enabled;ProxyPort=$p.Port;ProxyGuard=$p.Guard;TunConfigured=$p.Tun;LocalProxyPort=$portOk;ProxyHttps=$proxyOk;DirectRouteHttps=$directOk;Dns=$dnsOk}
 }
 function Refresh-Proxy {
  if (-not ('NetworkGuard.WinInet' -as [type])) {
@@ -201,12 +209,35 @@ function Diagnose-Report {
   }
  }
  $tun=@(Get-NetAdapter | Where-Object { $_.Status -eq 'Up' -and ($_.Name+' '+$_.InterfaceDescription) -match 'Wintun|Mihomo|Clash|WireGuard|Tailscale|TAP-Windows|OpenVPN' } | Select-Object -ExpandProperty Name)
- $path=Join-Path $clash 'config.yaml'
- if (Test-Path -LiteralPath $path) {
-  $m=Select-String -LiteralPath $path -Pattern '^\s*external-controller\s*:\s*[''"]?(?:127\.0\.0\.1|localhost):([0-9]{1,5})[''"]?\s*(?:#.*)?$' | Select-Object -First 1
-  if ($m) {$n=[int]$m.Matches[0].Groups[1].Value;if ($n -ge 1 -and $n -le 65535) {$controller=[pscustomobject]@{Port=$n;Listening=(Test-Port $n)}}}
- }
- [pscustomobject]@{Version='0.2.0';ReadOnly=$true;Health=$h;Clash=$c;ProxyProbes=$proxy;OrdinaryRouteProbes=$direct;DnsProbes=$dns;GatewayPing=(Test-Gateway (Physical-State).Gateway);PossibleTunAdapters=$tun;Controller=$controller;Note='Ordinary-route probes bypass the configured HTTP proxy, not OS-level TUN/VPN. No API keys read.'}
+ $controller=Get-NGControllerInfo $clash
+ [pscustomobject]@{Version=$NGVersion;ReadOnly=$true;Health=$h;Clash=$c;ProxyProbes=$proxy;OrdinaryRouteProbes=$direct;DnsProbes=$dns;GatewayPing=(Test-Gateway (Physical-State).Gateway);PossibleTunAdapters=$tun;Controller=$controller;Note='Ordinary-route probes bypass the HTTP proxy, not OS-level TUN/VPN. Controller credentials are never included.'}
+}
+
+function Test-OtherVpn {
+ # Fail closed for any active nonphysical adapter other than recognized Clash TUN.
+ try {
+  $physical=@(Get-NetAdapter -Physical | ForEach-Object ifIndex)
+  return (@(Get-NetAdapter | Where-Object { $_.Status -eq 'Up' -and $_.ifIndex -notin $physical -and ($_.Name+' '+$_.InterfaceDescription) -notmatch 'Mihomo|Clash' }).Count -gt 0)
+ } catch {return $true}
+}
+function Invoke-TunRecovery {
+ $prior=Load-Json $tunState
+ if ($prior -and ((Field $prior 'Result' '') -in @('Pending','Uncertain','RecoveredTunOff'))) {return 'Pending'}
+ if ($prior -and (Field $prior 'LastTunActionUtc' $null) -and ([datetime]::UtcNow-[datetime]::Parse($prior.LastTunActionUtc).ToUniversalTime()).TotalSeconds -lt 1800) {return 'Skipped'}
+ $fresh=Health;$link=Physical-State;$conn=Get-NGControllerConnection $clash
+ if (-not $conn -or -not $conn.Secret) {return 'Skipped'}
+ try {$actual=(Invoke-NGApi $conn Read).TunEnabled} catch {return 'Skipped'}
+ if (-not (Test-NGTunPolicy $fresh.State $cfg.AllowTunRecovery $link.Kind $fresh.GatewayPing $fresh.TunConfigured $actual ([bool]$conn.Secret) (Test-OtherVpn) $false)) {return 'Skipped'}
+ $now=[datetime]::UtcNow
+ # Persist intent before mutation; Pending/Uncertain/RecoveredTunOff block subsequent trials.
+ Save-Json $tunState ([ordered]@{LastTunActionUtc=$now.ToString('o');BeforeEnabled=$true;Result='Pending'})
+ $result=Invoke-NGTunTrial { (Invoke-NGApi $conn Read).TunEnabled } { Invoke-NGApi $conn DisableTun } { Invoke-NGApi $conn EnableTun } {
+  $test=Health
+  return ($test.State -like 'HEALTHY_*')
+ } { (Test-NGConnection $conn) -and ((Flag 'enable_tun_mode') -eq $true) }
+ Save-Json $tunState ([ordered]@{LastTunActionUtc=$now.ToString('o');BeforeEnabled=$true;Result=$result})
+ Log ('TUN_'+$result.ToUpperInvariant()+': runtime TUN trial result; see local tun-state.json')
+ return $result
 }
 
 if ($SelfTest) {
@@ -245,9 +276,7 @@ if ($SelfTest) {
 }
 $cfg=Load-Json (Join-Path $root 'config.json')
 if ($null -eq $cfg -and ($Once -or $Diagnose)) {$cfg=Load-Json (Join-Path $root 'config.example.json')}
-if ($null -eq $cfg -or $cfg.Mode -notin @('Monitor','SafeAuto') -or $cfg.IntervalSec -lt 15 -or $cfg.FailThreshold -lt 3 -or $cfg.CooldownSec -lt 60 -or $cfg.MinDnsFlushIntervalSec -lt 900 -or @($cfg.Targets).Count -lt 2) { throw 'Invalid guard config' }
-foreach ($url in $cfg.Targets) { if ($url -notmatch '^https://(?:www\.microsoft\.com|www\.baidu\.com|example\.com)/$') { throw 'Unsupported probe URL' } }
-foreach ($n in @('AutoFlushDns','AllowDirectDiagnostics','AllowDirectFallback','AllowClashServiceStart','AllowClashServiceRestart')) { if ((Field $cfg $n $null) -isnot [bool]) { throw "Invalid boolean: $n" } }
+[void](Test-NGConfig $cfg)
 $runMode=$cfg.Mode; if ($Mode) { $runMode=$Mode }
 if ($Diagnose) {$runMode='Monitor'; Diagnose-Report | ConvertTo-Json -Depth 8;return}
 if ($Once) { $runMode='Monitor'; Health | ConvertTo-Json -Depth 5;return }
@@ -261,19 +290,36 @@ try {
  $r=Load-Json $state; if ($r -and (Field $r 'LastDnsFlushUtc' $null)) { $lastFlush=[datetime]::Parse($r.LastDnsFlushUtc).ToUniversalTime() }
  $lastService=[datetime]::MinValue;$s=Load-Json $serviceState
  if ($s -and (Field $s 'LastServiceActionUtc' $null)) {$lastService=[datetime]::Parse($s.LastServiceActionUtc).ToUniversalTime()}
+ $lastApi=[datetime]::MinValue;$s=Load-Json $apiState
+ if ($s -and (Field $s 'LastApiDnsUtc' $null)) {$lastApi=[datetime]::Parse($s.LastApiDnsUtc).ToUniversalTime()}
+ $lastTun=[datetime]::MinValue;$s=Load-Json $tunState;$tunBlocked=$false
+ if ($s -and (Field $s 'LastTunActionUtc' $null)) {
+  $lastTun=[datetime]::Parse($s.LastTunActionUtc).ToUniversalTime()
+  $tunBlocked=$s.Result -in @('Pending','Uncertain','RecoveredTunOff')
+ }
  $serviceAttempted=$false;$dnsAttempted=$false;$fallbackAttempted=$false;$holdLogged=$false
+ $apiAttempted=$false;$tunAttempted=$false;$historyAt=[datetime]::MinValue
+ $controllerAt=[datetime]::MinValue;$controller=$null
  $samples=0L;$healthySamples=0L;$recoveryAttempts=0L;$started=[datetime]::UtcNow
  while ($true) {
   try {
    $h=Health;$now=[datetime]::UtcNow;$kind=$h.State;$samples++
    $c=Clash-State
    $h | Add-Member NoteProperty Clash $c
+   if (($now-$controllerAt).TotalSeconds -ge 60 -or $kind -ne $previous) {
+    $controller=Get-NGControllerInfo $clash;$controllerAt=$now
+   }
+   $h | Add-Member NoteProperty Controller $controller
+   if ($cfg.EnableHistory) {
+    if ($kind -ne $previous) {Write-NGHistory $root 'Transition' $kind}
+    if (($now-$historyAt).TotalSeconds -ge $cfg.HistoryIntervalSec) {Write-NGHistory $root 'Sample' $kind;$historyAt=$now}
+   }
    $action=Service-Decision $kind $h.ProxyEnabled $h.LocalProxyPort $c.GuiRunning $c.CoreRunning $c.ServiceStatus $cfg.AllowClashServiceStart $cfg.AllowClashServiceRestart
    if ($kind -ne $previous -or ($now-$heartbeat).TotalMinutes -ge 5) {
     Log ('STATE '+$kind+' proxy='+$h.ProxyHttps+' direct='+$h.DirectRouteHttps+' dns='+$h.Dns+' gatewayPing='+$h.GatewayPing);$heartbeat=$now
    }
    if ($kind -like 'HEALTHY_*') {
-    $fail=0;$healthySamples++;$dnsAttempted=$false;$serviceAttempted=$false;$fallbackAttempted=$false;$holdLogged=$false
+    $fail=0;$healthySamples++;$dnsAttempted=$false;$serviceAttempted=$false;$fallbackAttempted=$false;$holdLogged=$false;$apiAttempted=$false;$tunAttempted=$false
     if ($runMode -eq 'SafeAuto') { Restore-Fallback }
    } elseif ($kind -in @('NO_PHYSICAL_LINK','LINK_NO_ROUTE','PROXY_UNVERIFIED')) { $fail=0;$script:restoreCount=0 }
    else {
@@ -287,6 +333,17 @@ try {
       $dnsAttempted=$true;$lastAction=$now;$lastFlush=$now;$recoveryAttempts++
       Save-Json $state ([ordered]@{LastDnsFlushUtc=$now.ToString('o')})
       Clear-DnsClientCache -ErrorAction Stop;Log 'RECOVERY_DNS: local DNS cache cleared; DNS servers unchanged'
+     } elseif ($runMode -eq 'SafeAuto' -and $kind -eq 'DNS_SUSPECTED' -and $cfg.AllowApiDnsFlush -and $controller.Authenticated -and (Test-RecoveryWindow $now $lastApi 900 $apiAttempted)) {
+      $apiAttempted=$true;$lastAction=$now;$lastApi=$now;$recoveryAttempts++
+      Save-Json $apiState ([ordered]@{LastApiDnsUtc=$now.ToString('o')})
+      try {
+       $conn=Get-NGControllerConnection $clash
+       if ($conn -and $conn.Secret) {[void](Invoke-NGApi $conn FlushDns);Log 'API_DNS_FLUSH: Mihomo DNS cache cleared'}
+      } catch {Log 'API_DNS_FLUSH_FAILED: local controller request failed'}
+     } elseif ($runMode -eq 'SafeAuto' -and $kind -in @('UPSTREAM_OR_ROUTE_FAULT','DNS_SUSPECTED') -and $cfg.AllowTunRecovery -and $h.GatewayPing -eq $true -and $h.TunConfigured -eq $true -and $controller.Authenticated -and $controller.TunEnabled -eq $true -and -not $tunBlocked -and (Test-RecoveryWindow $now $lastTun 1800 $tunAttempted)) {
+      $tunAttempted=$true;$lastAction=$now;$lastTun=$now;$recoveryAttempts++
+      $result=Invoke-TunRecovery
+      $tunBlocked=$result -in @('Pending','Uncertain','RecoveredTunOff')
      } elseif ($runMode -eq 'SafeAuto' -and $kind -eq 'PROXY_PATH_FAULT' -and $cfg.AllowDirectFallback -and -not $fallbackAttempted) {
       $fallbackAttempted=$true;$lastAction=$now;$recoveryAttempts++;Start-Fallback
      } elseif (-not $holdLogged) { $holdLogged=$true;Log "RECOVERY_HOLD: $kind mode=$runMode; no permitted action" }
@@ -296,10 +353,12 @@ try {
    $h | Add-Member NoteProperty SessionMetrics ([ordered]@{StartedUtc=$started.ToString('o');Samples=$samples;HealthySamples=$healthySamples;HealthySamplePercent=[math]::Round(100*$healthySamples/$samples,2);RecoveryAttempts=$recoveryAttempts})
    $h | Add-Member NoteProperty DirectFallbackAllowed $cfg.AllowDirectFallback
    $h | Add-Member NoteProperty FallbackActive (Test-Path -LiteralPath $backup)
+   $h | Add-Member NoteProperty TunTrialBlocked $tunBlocked
    Save-Json $status $h;$previous=$kind
   } catch {
    $fail=0;$script:restoreCount=0;$previous=''
-   Log ('CHECK_ERROR: '+$_.Exception.GetType().Name+' '+$_.Exception.Message)
+   Log ('CHECK_ERROR: '+$_.Exception.GetType().Name)
+   if ($cfg.EnableHistory -and ([datetime]::UtcNow-$historyAt).TotalSeconds -ge $cfg.HistoryIntervalSec) {Write-NGHistory $root 'Sample' 'CHECK_ERROR';$historyAt=[datetime]::UtcNow}
    Save-Json $status ([ordered]@{Time=(Get-Date).ToString('o');State='CHECK_ERROR';Mode=$runMode})
   }
   Start-Sleep -Seconds $cfg.IntervalSec

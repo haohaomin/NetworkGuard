@@ -2,9 +2,32 @@
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
 if ($root -ne (Join-Path $env:ProgramFiles 'NetworkGuard')) {throw 'Run uninstall from the installed Program Files directory'}
+$identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+if (-not ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {throw 'Run in administrator PowerShell'}
 $task=Get-ScheduledTask -TaskName NetworkGuard -ErrorAction SilentlyContinue
 if ($task -and -not ($task.Actions.Arguments -like "*$(Join-Path $root 'guard.ps1')*")) { throw 'Existing unrelated task; refusing remove' }
-if ($task) { Stop-ScheduledTask -TaskName NetworkGuard -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName NetworkGuard -Confirm:$false }
+$tray=Get-ScheduledTask -TaskName NetworkGuardTray -ErrorAction SilentlyContinue
+if ($tray -and -not ($tray.Actions.Arguments -like "*$(Join-Path $root 'tray.ps1')*")) {throw 'Existing unrelated tray task'}
+foreach ($t in @($task,$tray)) {
+ if ($t -and $t.Principal.UserId -notin @($identity.Name,$env:USERNAME,$identity.User.Value)) {throw 'Task belongs to another user'}
+}
+$tunFile=Join-Path $root 'tun-state.json'
+if (Test-Path -LiteralPath $tunFile) {
+ $tun=Get-Content -LiteralPath $tunFile -Raw | ConvertFrom-Json
+ if ($tun.Result -in @('Pending','Uncertain','RecoveredTunOff')) {
+  Write-Warning 'TUN trial needs manual review in Clash; no automatic TUN changes during uninstall.'
+  if ($Purge) {throw 'Review pending TUN trial before purging its state'}
+ }
+}
+if ($Purge -and -not $RestoreProxy -and (Test-Path -LiteralPath (Join-Path $root 'proxy-fallback.json'))) {throw 'Review proxy backup before purging'}
+foreach ($t in @($task,$tray)) {
+ if ($t) {
+  if ($t.State -eq 'Running') {Stop-ScheduledTask -TaskName $t.TaskName}
+  for($i=0;$i -lt 15;$i++) {if ((Get-ScheduledTask -TaskName $t.TaskName).State -ne 'Running') {break};Start-Sleep -Seconds 1}
+  if ((Get-ScheduledTask -TaskName $t.TaskName).State -eq 'Running') {throw 'Task failed to stop'}
+  Unregister-ScheduledTask -TaskName $t.TaskName -Confirm:$false
+ }
+}
 $backup=Join-Path $root 'proxy-fallback.json'
 if (Test-Path -LiteralPath $backup) {
  if (-not $RestoreProxy) { Write-Warning 'Pending fallback backup; use -RestoreProxy if desired';if ($Purge) { throw 'Refusing purge pending backup' } }
@@ -28,4 +51,4 @@ public static class NGRefresh {
  }
 }
 if ($Purge) { Remove-Item -LiteralPath $root -Recurse -Force }
-'NetworkGuard task removed. Scripts and logs retained unless -Purge.'
+'NetworkGuard watchdog and tray tasks removed. Scripts and logs retained unless -Purge.'

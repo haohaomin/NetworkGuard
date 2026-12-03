@@ -9,6 +9,11 @@
   "AllowDirectFallback": false,
   "AllowClashServiceStart": true,
   "AllowClashServiceRestart": false,
+  "AllowApiDnsFlush": false,
+  "AllowTunRecovery": false,
+  "EnableHistory": true,
+  "HistoryIntervalSec": 60,
+  "EnableNotifications": true,
   "Targets": [
     "https://www.microsoft.com/",
     "https://www.baidu.com/",

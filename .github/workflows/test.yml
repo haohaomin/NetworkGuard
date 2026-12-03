@@ -12,3 +12,6 @@ jobs:
       - name: Syntax and recovery-policy tests
         shell: powershell
         run: .\tests\Test-NetworkGuard.ps1
+      - name: Build and validate installation package
+        shell: powershell
+        run: .\tests\Test-Package.ps1

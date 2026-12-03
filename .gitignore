@@ -10,3 +10,7 @@
 *.secret
 .env
 *.zip
+/history.ndjson*
+/dist/
+/*.sha256
+/report-*.html
